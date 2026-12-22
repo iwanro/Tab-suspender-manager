@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — Tab Suspender & Manager</title>
+<style>
+  :root { color-scheme: light dark; --fg:#111827; --muted:#4b5563; --bg:#ffffff; --line:#e5e7eb; --accent:#0f766e; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --bg:#0b0f14; --line:#1f2937; --accent:#5eead4; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+  h1 { font-size: 1.9rem; line-height:1.2; margin: 0 0 .4rem; }
+  .sub { color: var(--muted); margin: 0 0 2.5rem; }
+  h2 { font-size: 1.05rem; margin: 2.2rem 0 .6rem; }
+  ul { padding-left: 1.15rem; }
+  li { margin: .35rem 0; }
+  footer { margin-top:3rem; color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy Policy — Tab Suspender & Manager</h1>
+  <p class="sub">Last updated: 2026</p>
+
+  <h2>Summary</h2>
+  <p>Tab Suspender & Manager runs entirely on your device. It has no server, no analytics, no advertising and does not transmit your data to the developer or any third party.</p>
+
+  <h2>Data stored by the extension</h2>
+  <ul>
+    <li><strong>Settings</strong> (auto-suspension interval, whitelist domains, notification preference, dark mode, compact view, auto-save limit) in <code>chrome.storage.local</code>.</li>
+    <li><strong>Saved sessions</strong> containing tab URLs and titles you chose to save, in <code>chrome.storage.local</code>.</li>
+    <li><strong>Automatic session snapshot</strong> containing the current window's tab URLs and titles, stored locally and converted into a saved session on the next browser start when auto-save is enabled.</li>
+    <li><strong>Short-lived activity data</strong> (last active timestamp per tab and the duplicate-search flag) in <code>chrome.storage.session</code>, cleared when the browser closes.</li>
+  </ul>
+
+  <h2>How data is used</h2>
+  <ul>
+    <li>To display your tabs, search and detect duplicates, and decide which tabs are inactive enough to suspend.</li>
+    <li>To save and restore sessions at your request.</li>
+    <li>To show optional notifications about suspension and duplicate detection.</li>
+  </ul>
+
+  <h2>Permissions</h2>
+  <ul>
+    <li><strong>tabs</strong> — read tab titles and URLs for the list, sessions, duplicate detection and suspension.</li>
+    <li><strong>tabGroups</strong> — create, update and remove tab groups.</li>
+    <li><strong>storage</strong> — save settings, sessions, snapshot and temporary session state.</li>
+    <li><strong>alarms</strong> — schedule automatic tab suspension.</li>
+    <li><strong>notifications</strong> — optional notifications after suspension or duplicate search.</li>
+  </ul>
+
+  <h2>Data sharing and retention</h2>
+  <p>No data is sold, shared or transmitted. Saved sessions and settings remain in your Chrome profile until you delete them in the extension or uninstall the extension.</p>
+
+  <h2>Data deletion</h2>
+  <p>Delete individual sessions in the popup, reset settings from Settings, or uninstall the extension to remove all local data.</p>
+
+  <h2>Changes</h2>
+  <p>Updates to this policy are published at this URL with a new extension version.</p>
+
+  <footer>Tab Suspender & Manager is free and stores all data locally.</footer>
+</main>
+</body>
+</html>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tab Suspender & Manager",
-  "version": "1.0.0",
-  "description": "Save memory by suspending inactive tabs, organize by groups, and save sessions. Boost browser performance with smart tab management.",
+  "version": "1.1.0",
+  "description": "Suspend inactive tabs to save memory, group tabs by domain, and save or restore sessions.",
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
