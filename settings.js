@@ -1,161 +1,93 @@
-// Settings Management Module
-// Handles user preferences and configuration
+// Settings management for Tab Suspender & Manager.
 
-const DEFAULT_SETTINGS = {
-  // All features are now free
+export const DEFAULT_SETTINGS = {
   autoSuspendEnabled: false,
-  autoSuspendMinutes: 1,
+  autoSuspendMinutes: 5,
   autoSaveEnabled: true,
-  autoSaveLimit: 10,  // Increased from 3
+  autoSaveLimit: 10,
   showStatistics: true,
-  darkMode: true,
-
-  // Previously Pro features - now free
-  advancedStats: true,
-  customThemes: true,
-  autoSaveIntervals: true,
-  perTabTimer: true,
-  advancedTagging: true,
-  customShortcuts: true,
-  groupAnalytics: true,
-
-  // Whitelist domains
-  whitelistDomains: ['gmail.com', 'outlook.com', 'slack.com'],
-
-  // UI preferences
+  darkMode: false,
   compactView: false,
-  showNotifications: true
+  showNotifications: true,
+  whitelistDomains: ['gmail.com', 'outlook.com', 'slack.com']
 };
 
-/**
- * Get all user settings
- * @returns {Promise<Object>} User settings object
- */
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, number));
+}
+
+function normalizeSettings(settings) {
+  const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  merged.autoSuspendEnabled = Boolean(merged.autoSuspendEnabled);
+  merged.autoSuspendMinutes = clampNumber(merged.autoSuspendMinutes, 0.5, 1440, DEFAULT_SETTINGS.autoSuspendMinutes);
+  merged.autoSaveEnabled = Boolean(merged.autoSaveEnabled);
+  merged.autoSaveLimit = Math.round(clampNumber(merged.autoSaveLimit, 1, 10, DEFAULT_SETTINGS.autoSaveLimit));
+  merged.showStatistics = Boolean(merged.showStatistics);
+  merged.darkMode = Boolean(merged.darkMode);
+  merged.compactView = Boolean(merged.compactView);
+  merged.showNotifications = Boolean(merged.showNotifications);
+  merged.whitelistDomains = (Array.isArray(merged.whitelistDomains) ? merged.whitelistDomains : [])
+    .map((domain) => String(domain || '').trim().toLowerCase())
+    .filter(Boolean);
+  return merged;
+}
+
 export async function getSettings() {
   try {
     const result = await chrome.storage.local.get(['settings']);
-    return { ...DEFAULT_SETTINGS, ...result.settings };
+    return normalizeSettings(result.settings);
   } catch (error) {
     console.error('Failed to load settings:', error);
     return { ...DEFAULT_SETTINGS };
   }
 }
 
-/**
- * Save user settings
- * @param {Object} newSettings - Settings to save
- * @returns {Promise<void>}
- */
 export async function saveSettings(newSettings) {
-  try {
-    const currentSettings = await getSettings();
-    const updatedSettings = { ...currentSettings, ...newSettings };
-    await chrome.storage.local.set({ settings: updatedSettings });
-
-    // Apply settings immediately
-    await applySettings(updatedSettings);
-  } catch (error) {
-    console.error('Failed to save settings:', error);
-    throw error;
-  }
+  const currentSettings = await getSettings();
+  const updatedSettings = normalizeSettings({ ...currentSettings, ...(newSettings || {}) });
+  await chrome.storage.local.set({ settings: updatedSettings });
+  await applySettings(updatedSettings, currentSettings);
+  return updatedSettings;
 }
 
-/**
- * Apply settings to the extension
- * @param {Object} settings - Settings to apply
- */
-export async function applySettings(settings) {
+export async function applySettings(settings, previousSettings) {
   try {
-    // Apply dark mode
-    if (settings.darkMode !== undefined) {
-      await chrome.storage.local.set({ darkMode: settings.darkMode });
+    await chrome.storage.local.set({ darkMode: Boolean(settings.darkMode) });
+
+    const previous = previousSettings || null;
+    const alarmChanged = !previous
+      || previous.autoSuspendEnabled !== settings.autoSuspendEnabled
+      || previous.autoSuspendMinutes !== settings.autoSuspendMinutes;
+    if (alarmChanged) {
+      if (settings.autoSuspendEnabled) {
+        await setupAutoSuspension(settings.autoSuspendMinutes);
+      } else {
+        await disableAutoSuspension();
+      }
     }
-
-    // Apply auto-suspension
-    if (settings.autoSuspendEnabled) {
-      await setupAutoSuspension(settings.autoSuspendMinutes);
-    } else {
-      await disableAutoSuspension();
-    }
-
-    // Apply auto-save
-    if (settings.autoSaveEnabled) {
-      // Auto-save is handled in popup.js on beforeunload
-    }
-
-    // Notify all tabs about settings changes
-    const tabs = await chrome.tabs.query({});
-    tabs.forEach(tab => {
-      chrome.tabs.sendMessage(tab.id, {
-        action: 'settingsChanged',
-        settings
-      }).catch(() => {}); // Ignore errors for tabs that don't have content scripts
-    });
-
   } catch (error) {
     console.error('Failed to apply settings:', error);
   }
 }
 
-/**
- * Setup automatic tab suspension
- * @param {number} minutes - Minutes after which to suspend tabs
- */
 export async function setupAutoSuspension(minutes) {
-  try {
-    // Clear existing alarm
-    await chrome.alarms.clear('autoSuspend');
-
-    // Create new alarm
-    await chrome.alarms.create('autoSuspend', {
-      delayInMinutes: minutes,
-      periodInMinutes: minutes
-    });
-
-    console.log(`Auto-suspension set up for ${minutes} minutes`);
-  } catch (error) {
-    console.error('Failed to setup auto-suspension:', error);
-  }
+  await chrome.alarms.clear('autoSuspend');
+  await chrome.alarms.create('autoSuspend', {
+    delayInMinutes: minutes,
+    periodInMinutes: minutes
+  });
 }
 
-/**
- * Disable automatic tab suspension
- */
 export async function disableAutoSuspension() {
-  try {
-    await chrome.alarms.clear('autoSuspend');
-    console.log('Auto-suspension disabled');
-  } catch (error) {
-    console.error('Failed to disable auto-suspension:', error);
-  }
+  await chrome.alarms.clear('autoSuspend');
 }
 
-/**
- * Check if user has Pro features (always true now - all features are free)
- * @returns {Promise<boolean>} Always returns true
- */
-export async function isProUser() {
-  return true; // All features are now free
-}
-
-/**
- * Get settings available for current user type
- * @returns {Promise<Object>} All settings (all features are now free)
- */
-export async function getAvailableSettings() {
-  return await getSettings();
-}
-
-/**
- * Reset settings to defaults
- * @returns {Promise<void>}
- */
 export async function resetSettings() {
-  try {
-    await chrome.storage.local.set({ settings: DEFAULT_SETTINGS });
-    await applySettings(DEFAULT_SETTINGS);
-  } catch (error) {
-    console.error('Failed to reset settings:', error);
-    throw error;
-  }
+  const previous = await getSettings();
+  const defaults = normalizeSettings(DEFAULT_SETTINGS);
+  await chrome.storage.local.set({ settings: defaults });
+  await applySettings(defaults, previous);
+  return defaults;
 }

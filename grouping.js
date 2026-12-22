@@ -1,73 +1,63 @@
-// Tab Grouping Module
+// Tab grouping module.
 
-// Create a new tab group
-async function createTabGroup(name, tabIds) {
-  try {
-    const group = await chrome.tabGroups.create({ title: name });
-    await chrome.tabs.group({ groupId: group.id, tabIds });
-    console.log(`Created group "${name}" with ${tabIds.length} tabs`);
-    return group;
-  } catch (error) {
-    console.error('Failed to create tab group:', error);
-    throw error;
-  }
+const GROUP_COLORS = ['blue', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'cyan', 'grey'];
+
+export async function createTabGroup(name, tabIds, color) {
+  if (!Array.isArray(tabIds) || tabIds.length === 0) return null;
+  const groupId = await chrome.tabs.group({ tabIds });
+  return chrome.tabGroups.update(groupId, {
+    title: String(name || '').slice(0, 40),
+    ...(color ? { color } : {})
+  });
 }
 
-// Group tabs by domain (Pro feature)
-async function groupTabsByDomain() {
+export async function groupTabsByDomain() {
   const tabs = await chrome.tabs.query({ currentWindow: true });
-  const domainGroups = {};
+  const domainGroups = new Map();
 
-  // Group tabs by domain
-  tabs.forEach(tab => {
-    if (tab.url && !tab.pinned) {
-      try {
-        const domain = new URL(tab.url).hostname;
-        if (!domainGroups[domain]) {
-          domainGroups[domain] = [];
-        }
-        domainGroups[domain].push(tab.id);
-      } catch (e) {
-        console.warn(`Invalid URL for tab ${tab.id}: ${tab.url}`);
-      }
+  tabs.forEach((tab) => {
+    if (!tab.url || tab.pinned) return;
+    if (!/^https?:\/\//i.test(tab.url)) return;
+    try {
+      const domain = new URL(tab.url).hostname.replace(/^www\./, '');
+      if (!domain) return;
+      if (!domainGroups.has(domain)) domainGroups.set(domain, []);
+      domainGroups.get(domain).push(tab.id);
+    } catch (error) {
+      /* Invalid URL: skip. */
     }
   });
 
-  // Create groups
-  for (const [domain, tabIds] of Object.entries(domainGroups)) {
-    if (tabIds.length > 1) {
-      await createTabGroup(domain, tabIds);
+  const windowId = tabs.length ? tabs[0].windowId : undefined;
+  const existingGroups = await chrome.tabGroups.query(windowId != null ? { windowId } : {});
+  const groupIdByTitle = new Map();
+  existingGroups.forEach((group) => {
+    if (group.title && !groupIdByTitle.has(group.title)) groupIdByTitle.set(group.title, group.id);
+  });
+
+  let groupsCreated = 0;
+  let groupsMoved = 0;
+  let colorIndex = 0;
+  for (const [domain, tabIds] of domainGroups.entries()) {
+    if (tabIds.length < 2) continue;
+    const existingId = groupIdByTitle.get(domain);
+    if (existingId != null) {
+      await chrome.tabs.group({ groupId: existingId, tabIds });
+      groupsMoved += 1;
+    } else {
+      await createTabGroup(domain, tabIds, GROUP_COLORS[colorIndex % GROUP_COLORS.length]);
+      colorIndex += 1;
+      groupsCreated += 1;
     }
   }
+  return { groupsCreated, groupsMoved };
 }
 
-// Group tabs by URL pattern (Pro feature)
-async function groupTabsByPattern(pattern) {
-  const tabs = await chrome.tabs.query({ currentWindow: true });
-  const matchedTabs = tabs.filter(tab => 
-    tab.url && tab.url.includes(pattern) && !tab.pinned
-  );
-  
-  if (matchedTabs.length > 1) {
-    await createTabGroup(`Pattern: ${pattern}`, matchedTabs.map(tab => tab.id));
-  }
-}
-
-// Ungroup all tabs
-async function ungroupAllTabs() {
-  const groups = await chrome.tabGroups.query({});
-  for (const group of groups) {
-    await chrome.tabGroups.update(group.id, { title: '' });
-  }
-  console.log('Ungrouped all tabs');
-}
-
-// Export functions
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    createTabGroup,
-    groupTabsByDomain,
-    groupTabsByPattern,
-    ungroupAllTabs
-  };
+export async function ungroupAllTabs(tabs) {
+  const tabIds = (Array.isArray(tabs) ? tabs : [])
+    .filter((tab) => tab && tab.id != null && tab.groupId != null && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE)
+    .map((tab) => tab.id);
+  if (tabIds.length === 0) return 0;
+  await chrome.tabs.ungroup(tabIds);
+  return tabIds.length;
 }

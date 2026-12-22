@@ -1,153 +1,96 @@
-// Utility functions for Tab Manager Basic
-// Clean, optimized, and modular implementation
+// Shared pure helpers for Tab Suspender & Manager.
+
+export function normalizeWhitelist(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((domain) => String(domain || '').trim().toLowerCase().replace(/^www\./, ''))
+    .filter(Boolean);
+}
+
+export function hostnameOf(url) {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch (error) {
+    return '';
+  }
+}
+
+export function isWhitelisted(url, whitelist) {
+  const host = hostnameOf(url);
+  if (!host) return false;
+  return normalizeWhitelist(whitelist).some((domain) => host === domain || host.endsWith('.' + domain));
+}
+
+export function isRestorableUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+export function isSuspendableUrl(url) {
+  return typeof url === 'string' && /^(https?|file):/i.test(url);
+}
+
+export function shouldExcludeTab(tab, whitelist) {
+  if (!tab) return true;
+  if (tab.pinned) return true;
+  if (tab.active) return true;
+  if (tab.discarded) return true;
+  if (tab.audible) return true;
+  if (tab.autoDiscardable === false) return true;
+  if (!isSuspendableUrl(tab.url)) return true;
+  return isWhitelisted(tab.url, whitelist);
+}
 
 /**
- * Detects duplicate tabs based on URL
- * @param {Array} tabs - Array of tab objects
- * @returns {Object} - Object with duplicate groups and count
+ * Detects duplicate tabs based on exact URL.
+ * @param {Array} tabs
+ * @returns {{duplicates: Array, totalDuplicates: number, duplicateGroups: number}}
  */
 export function detectDuplicateTabs(tabs) {
   const urlMap = new Map();
-  const duplicates = [];
-  
-  // O(n) complexity - efficient for tab detection
-  tabs.forEach(tab => {
+  (tabs || []).forEach((tab) => {
     const url = tab.url || '';
-    if (url && !url.startsWith('chrome://')) {
-      if (urlMap.has(url)) {
-        urlMap.get(url).push(tab);
-      } else {
-        urlMap.set(url, [tab]);
-      }
-    }
+    if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://')) return;
+    if (!urlMap.has(url)) urlMap.set(url, []);
+    urlMap.get(url).push(tab);
   });
-  
-  // Filter groups with more than one tab
+
+  const duplicates = [];
   urlMap.forEach((tabGroup, url) => {
     if (tabGroup.length > 1) {
-      duplicates.push({
-        url,
-        tabs: tabGroup,
-        count: tabGroup.length
-      });
+      duplicates.push({ url, tabs: tabGroup, count: tabGroup.length });
     }
   });
-  
+
   return {
     duplicates,
-    totalDuplicates: duplicates.reduce((sum, group) => sum + group.count, 0),
+    totalDuplicates: duplicates.reduce((sum, group) => sum + group.count - 1, 0),
     duplicateGroups: duplicates.length
   };
 }
 
-/**
- * Calculates basic tab statistics
- * @param {Array} tabs - Array of tab objects
- * @returns {Object} - Statistics object
- */
 export function calculateTabStatistics(tabs) {
-  const totalTabs = tabs.length;
-  const memoryUsage = tabs.reduce((total, tab) => {
-    // Estimate memory usage based on tab properties
-    // This is a simplified estimation for the free version
-    return total + (tab.title?.length || 0) * 100 + (tab.url?.length || 0) * 50;
-  }, 0);
-  
+  const list = Array.isArray(tabs) ? tabs : [];
   return {
-    totalTabs,
-    memoryUsage: Math.round(memoryUsage / 1024) + ' KB', // Convert to KB
-    averageMemory: totalTabs > 0 ? Math.round(memoryUsage / totalTabs / 1024) + ' KB' : '0 KB'
+    totalTabs: list.length,
+    suspendedTabs: list.filter((tab) => tab.discarded).length
   };
 }
 
-/**
- * Calculates group statistics
- * @param {Array} tabs - Array of tab objects
- * @returns {Object} - Group statistics
- */
 export function calculateGroupStatistics(tabs) {
-  const groups = {};
-  
-  tabs.forEach(tab => {
-    // Simple grouping by domain for free version
-    try {
-      const domain = new URL(tab.url || '').hostname || 'unknown';
-      if (!groups[domain]) {
-        groups[domain] = { count: 0, memory: 0 };
-      }
-      groups[domain].count++;
-      groups[domain].memory += (tab.title?.length || 0) * 100 + (tab.url?.length || 0) * 50;
-    } catch (e) {
-      // Handle invalid URLs gracefully
-      if (!groups['invalid']) {
-        groups['invalid'] = { count: 0, memory: 0 };
-      }
-      groups['invalid'].count++;
-    }
+  const domains = new Set();
+  (tabs || []).forEach((tab) => {
+    const host = hostnameOf(tab.url || '');
+    if (host) domains.add(host);
   });
-  
-  // Convert to array and sort by count
-  const sortedGroups = Object.entries(groups)
-    .map(([domain, stats]) => ({
-      domain,
-      ...stats,
-      memory: Math.round(stats.memory / 1024) + ' KB'
-    }))
-    .sort((a, b) => b.count - a.count);
-  
-  return {
-    groups: sortedGroups,
-    totalGroups: sortedGroups.length
-  };
+  return { totalGroups: domains.size };
 }
 
-/**
- * Toggle dark mode
- * @param {boolean} enable - Whether to enable dark mode
- */
 export function toggleDarkMode(enable) {
-  const body = document.body;
-  if (enable) {
-    body.classList.add('dark-mode');
-    body.classList.remove('light-mode');
-  } else {
-    body.classList.remove('dark-mode');
-    body.classList.add('light-mode');
-  }
-  
-  // Save preference
-  chrome.storage.local.set({ darkMode: enable });
+  if (typeof document === 'undefined' || !document.body) return;
+  document.body.classList.toggle('dark-mode', Boolean(enable));
+  document.body.classList.toggle('light-mode', !enable);
 }
 
-/**
- * Check if dark mode is enabled
- * @returns {Promise<boolean>} - Whether dark mode is enabled
- */
 export async function isDarkModeEnabled() {
   const result = await chrome.storage.local.get(['darkMode']);
-  return result.darkMode || false;
-}
-
-/**
- * Auto-save session on browser close
- * @param {Array} tabs - Array of tab objects
- */
-export async function autoSaveSession(tabs) {
-  const result = await chrome.storage.local.get(['autoSaves']);
-  const existingSaves = result.autoSaves || [];
-
-  // Limit to 3 auto-saves for free version
-  if (existingSaves.length >= 3) {
-    existingSaves.shift(); // Remove oldest
-  }
-
-  const session = {
-    id: Date.now().toString(),
-    name: `Auto-save ${new Date().toLocaleString()}`,
-    timestamp: Date.now(),
-    tabs: tabs.map(tab => ({ url: tab.url, title: tab.title }))
-  };
-
-  existingSaves.push(session);
-  await chrome.storage.local.set({ autoSaves: existingSaves });
+  return Boolean(result.darkMode);
 }

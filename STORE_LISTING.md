@@ -39,7 +39,7 @@ Is your browser slow because of too many open tabs? Tab Suspender & Manager help
 **⌨️ Keyboard Shortcuts**
 - `Ctrl/Cmd + Shift + S` - Suspend all tabs
 - `Ctrl/Cmd + Shift + D` - Find duplicate tabs
-- `Ctrl/Cmd + Shift + T` - Toggle dark mode
+- `Alt + Shift + D` - Toggle dark mode
 
 **🔒 Privacy First**
 - All data stored locally on your device
